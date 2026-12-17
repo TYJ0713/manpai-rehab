@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<link rel="icon" href="data:,"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f2f6f5">
+<title>慢拍 · 跟练助手</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true"><defs>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 4 20 12 6 20Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+<symbol id="upload" viewBox="0 0 24 24"><path d="M4 15v4h16v-4M12 15V4m-4 4 4-4 4 4"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2-5L4 9m0-5v5h5"/></symbol>
+<symbol id="dial" viewBox="0 0 24 24"><path d="M4 7h7m5 0h4M4 17h2m5 0h9"/><circle cx="13.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></symbol>
+<symbol id="drag" viewBox="0 0 24 24"><path stroke-width="3.5" d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v1"/></symbol>
+<symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+</defs></svg>
+<div class="wrap">
+<header>
+<div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="0" y="0" width="40" height="40" rx="13" fill="#07493e"/><path d="M8 22c3 0 5-10 8-10s4 16 8 16 5-10 8-10" fill="none" stroke="#bff4d8" stroke-width="3.5"/></svg>慢拍<span>跟练助手</span></div>
+<button id="settings" class="plain"><svg><use href="#dial"/></svg>设置</button>
+</header>
+<nav aria-label="页面">
+ <button id="navHome" aria-current="page">跟练</button>
+ <button id="navPlan">计划</button>
+ <button id="navHistory">记录</button><button id="navGuide">资料</button>
+</nav>
+<div id="message" role="status" hidden></div>
+<section class="welcome hero" id="welcome">
+  <div class="welcomeinner">
+    <div class="top"><span class="badge">本机保存</span></div>
+    <h1>按自己的节奏跟练</h1>
+    <p>导入已有的计划，或手动添加项目。<br>听完整句口令，再进入下一拍。</p>
+    <div class="startactions">
+      <button id="openImport" class="start"><svg><use href="#upload"/></svg>导入计划</button>
+      <button id="tryDemo" class="ghost"><svg><use href="#play"/></svg>试用播放器</button>
+    </div>
+    <button class="subtle" id="openCreate">手动添加项目</button>
+  </div>
+  <svg class="art" viewBox="0 0 320 285" aria-hidden="true">
+    <circle cx="160" cy="142" r="119" stroke-width="1" stroke="#4a8078"/>
+    <circle cx="160" cy="142" r="97" stroke-width="1" stroke="#60998e"/>
+    <circle cx="160" cy="142" r="73" stroke-width="1" stroke="#74a99e"/>
+    <path d="M41 142a119 119 0 0 1 155-113" stroke="#c8f59e" stroke-width="7"/>
+    <path d="M257 142a97 97 0 0 1-97 97" stroke="#c8f59e" stroke-width="7"/>
+    <path d="M87 142a73 73 0 0 1 73-73" stroke="#d5fbcc" stroke-width="7"/>
+    <path d="M116 143h12q5 0 8-8l8-15q5-8 9 4l13 43q4 13 8 0l8-20q2-5 7-5h15" stroke="#c8f59e" stroke-width="7"/>
+  </svg>
+</section>
+<section class="welcomefoot" id="welcomeFoot">
+ <div class="card"><h2>从任意项目开始</h2><p>点选起点，拖动排序。跟练时锁定顺序，避免误跳。</p></div>
+ <div class="card"><h2>中断也不丢拍</h2><p>切到后台时自动暂停。下次打开可从断点继续。</p></div>
+ <div class="card"><h2>计划由你保管</h2><p>不内置个人方案。换设备时，请重新导入你的 JSON 文件。</p></div>
+</section>
+<main id="practice" hidden>
+<div class="stage">
+<div id="demoMode" class="recover" hidden><div><b>播放器演示</b><div>仅演示计时和口令，不计入记录。</div></div><button id="exitDemo">退出演示</button></div>
+<div class="hero">
+<div class="top"><span class="badge" id="status">准备就绪</span><span id="counter"></span></div>
+<div class="info">
+<div><h1 id="name"></h1><div id="dose"></div></div>
+<div class="clockbox"><div id="clock" role="timer">00:05</div><small id="measure"></small></div>
+</div>
+<div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="本动作进度" id="track"><i id="progress"></i></div>
+<div class="cue" id="cue" role="status" aria-atomic="true"></div>
+<div id="beats"></div>
+<div class="controls">
+<button type="button" class="start" id="main"><svg><use id="mainIcon" href="#play"/></svg><span id="cta">开始跟练</span></button>
+<button type="button" id="restart"><svg><use href="#reset"/></svg>重置</button>
+</div>
+<div id="foot"></div><div class="focusrow"><button id="focus">专注模式</button><button id="repeat">重听本句</button></div>
+</div>
+<div id="recovery" class="recover" hidden><div><b>上次的进度</b><div id="recoveryText"></div></div><button id="recover">恢复</button><button id="forget" aria-label="丢弃上次进度">清除</button></div>
+<section class="details card">
+<div class="sectiontitle"><h2>动作提示</h2><button class="link" id="read">听提示</button></div>
+<p id="hint"></p>
+<div id="originalNote" class="note" hidden></div>
+<div class="movie" id="movie">
+<img id="photo" alt="本机添加的示范图片" hidden><video id="demo" playsinline muted loop controls preload="metadata" hidden></video>
+<div id="empty"><svg viewBox="0 0 42 42" aria-hidden="true"><rect x="2" y="8" width="38" height="26" rx="7"/><path d="M18 16v10l8-5z" fill="currentColor"/></svg><div><strong>添加动作示范</strong><span>可选视频、截图或照片，不上传。</span></div></div>
+<button id="add"><svg><use href="#upload"/></svg><span id="addText">选素材</span></button>
+<button id="remove" class="link" hidden>移除</button>
+<input id="file" type="file" accept="video/*,image/*" hidden>
+</div>
+</section>
+</div>
+<aside class="card">
+<div class="sectiontitle"><h2>跟练顺序</h2><button id="restore" class="link">还原顺序</button></div>
+<p class="dim" id="orderTip">点选动作作为起点，按住左边的手柄拖动排序。</p>
+<ol id="list"></ol>
+<div class="summary"><span id="count"></span><span id="tempoLabel"></span></div>
+</aside>
+</main>
+<section class="page card" id="planPage" hidden>
+ <div class="sectiontitle"><h2 id="planTitle">我的计划</h2><button class="link" id="newItem">添加项目</button></div>
+ <p class="dim" id="planHelp">只录入你已有的计划。此工具不推荐具体动作、次数或时长。</p>
+ <div class="tools">
+   <button class="plain" id="planImport">导入计划</button><button class="plain" id="planExport">导出计划</button>
+   <input type="file" accept=".json,application/json" id="jsonInput" hidden>
+ </div>
+ <div id="planRows"></div>
+ <p class="dim">计划文件包含动作文字、时长、顺序和提示，不含素材、进度或记录。请妥善保管。</p>
+</section>
+<section class="page card" id="historyPage" hidden>
+ <div class="sectiontitle"><h2>播放记录</h2><button id="exportLog" class="link">导出记录</button></div>
+ <p class="dim" id="logHelp">仅按本地日期记录播放完的项目数量，不代表实际完成动作或康复效果。</p>
+ <div id="chart" aria-label="过去七天的播放数"></div>
+ <div id="logRows"></div>
+ <button class="danger link" id="eraseLog">清除记录</button>
+</section>
+<section class="page card" id="guidePage" hidden>
+ <h2>伤情资料与就诊准备</h2>
+ <p>这里提供一般资料，不能判断你的具体情况，也不根据照片诊断或认定某个动作适合你。</p>
+ <div class="safety">
+   <strong>先留意需要尽快就医的情况</strong>
+   <p>例如膝关节卡住、明显肿胀或无法负重，请暂停跟练并尽快寻求当地紧急医疗评估。扭伤后若出现肢体变形、麻木或发冷，应立即去急诊。以下不是完整筛查清单。</p>
+   <a href="https://www.nhs.uk/symptoms/knee-pain/" target="_blank" rel="noopener noreferrer">NHS 膝痛</a>
+   <a href="https://www.nhs.uk/conditions/sprains-and-strains/" target="_blank" rel="noopener noreferrer">NHS 扭伤与拉伤</a>
+ </div>
+ <label for="guideFilter">查询部位或主题</label>
+ <input type="search" id="guideFilter" placeholder="例如：膝盖、肩膀、扭伤" autocomplete="off" spellcheck="false">
+ <div id="guideRows">
+  <article data-tags="膝盖 膝关节 韧带 knee">
+   <h3>膝关节与半月板</h3>
+   <p>半月板损伤的处理取决于症状、活动需求和损伤的类型、大小、位置等。仅凭一段动作视频无法知道它是否适合当前阶段。</p>
+   <a href="https://www.orthoinfo.org/bodypart/kneelower-leg/meniscus-tears/" target="_blank" rel="noopener noreferrer">AAOS 骨科教育资料</a>
+  </article>
+  <article data-tags="脚 脚踝 崴脚 脚腕 脚部 ankle">
+   <h3>脚踝疼痛</h3><p>留意受伤时的情况和能否行走。若疼痛严重或无法行走，请尽快寻求紧急医疗评估。</p>
+   <a href="https://www.nhs.uk/symptoms/foot-pain/ankle-pain/" target="_blank" rel="noopener noreferrer">NHS 踝痛资料</a>
+  </article>
+  <article data-tags="肩部 肩膀 胳膊 手臂 shoulder">
+   <h3>肩部疼痛</h3><p>记录什么时候开始痛，哪些活动受限。突然剧痛或无法活动手臂时，请尽快寻求紧急医疗评估。</p>
+   <a href="https://www.nhs.uk/symptoms/shoulder-pain/" target="_blank" rel="noopener noreferrer">NHS 肩痛资料</a>
+  </article>
+  <article data-tags="肌肉 软组织 拉伤 扭伤 运动损伤 韧带 一般 sports">
+   <h3>运动损伤、扭伤与拉伤</h3><p>运动损伤有多种原因。可先整理受伤经过、症状变化和已有检查，带去就诊。</p>
+   <a href="https://medlineplus.gov/sportsinjuries.html" target="_blank" rel="noopener noreferrer">MedlinePlus 运动损伤专题</a>
+   <a href="https://www.nhs.uk/conditions/sprains-and-strains/" target="_blank" rel="noopener noreferrer">NHS 扭伤与拉伤</a>
+  </article>
+ </div>
+ <p id="guideEmpty" hidden>暂时没有匹配条目。请换一个关键词或咨询医疗专业人员。</p>
+ <p class="dim">搜索仅在本页进行。点开英文来源会前往第三方网站，不附带项目或搜索词。</p>
+ <div class="consult">
+  <h3>这个动作对我有帮助吗？</h3>
+  <p>选一个动作，把这些问题带给医生或物理治疗师。不会自动发送。</p>
+  <select id="consultItem" aria-label="选择咨询项目"></select>
+  <div id="consultPreview"></div>
+  <ul>
+   <li>以我的检查结果和当前阶段，这个动作的目标是什么？有什么证据或限制？</li>
+   <li>哪些角度、负重或动作范围要避免？目前的次数、时长与间歇需要调整吗？</li>
+   <li>出现哪些变化需要停止？如何判断是否可以进入下一阶段？</li>
+  </ul>
+ </div>
+</section>
+<footer><div><svg><use href="#lock"/></svg>进度、设置和素材只保存在当前浏览器，不跨设备同步。</div><p>仅作计时与记录，不替代医疗建议。公共设备用完请清除本机数据。</p>
+<button class="link" id="privacy">本机数据管理</button></footer>
+</div>
+<dialog id="prefs">
+<form id="form" method="dialog">
+<div class="sectiontitle"><h2>跟练设置</h2><button type="button" class="link" id="close">取消</button></div>
+<label class="setting"><span>普通话口令<small>使用设备本地语音，正常语速播放完整句子。</small></span><input id="voice" type="checkbox"></label>
+<label class="setting"><span>同步播放视频<small>跟练暂停或进入休息时，视频也会暂停。</small></span><input id="sync" type="checkbox"></label>
+<label class="setting"><span>动作节奏<small>只调整间隔，不改变说话速度。</small></span><select id="pace"><option value="1">标准</option><option value="1.3333333333333333">0.75 倍节奏</option><option value="1.5">舒缓 · 1.5 倍时长</option><option value="2">慢练 · 0.5 倍节奏</option></select></label>
+<label class="setting"><span>口令后额外停顿<small>从下一条口令开始生效。</small></span><select id="gap"><option value="0">不增加</option><option value="500">0.5 秒</option><option value="1000">1 秒</option><option value="2000">2 秒</option><option value="3000">3 秒</option></select></label>
+<label class="setting"><span>组间休息<small>按需延长休息，下一次休息时生效。</small></span><select id="rest"><option value="60">60 秒</option><option value="90">90 秒</option><option value="120">120 秒</option><option value="180">180 秒</option></select></label>
+<label class="setting"><span>尽量保持亮屏<small>仅跟练时生效，切换到后台自动暂停。</small></span><input id="wake" type="checkbox"></label>
+<label class="setting"><span>保留本机播放记录<small>只保存最近 90 个播放日的每日数量。关闭不删除旧记录。</small></span><input id="log" type="checkbox"></label>
+<button id="save" class="start">保存设置</button>
+</form>
+</dialog>
+<dialog id="edit">
+<form id="editor">
+ <div class="sectiontitle"><h2 id="editTitle">添加项目</h2><button type="button" class="link" id="editClose">取消</button></div>
+ <div class="attachBox">
+ <button type="button" class="plain" id="editorAttach">添加视频、截图或照片</button>
+ <input type="file" accept="video/*,image/*" id="editorFile" hidden>
+ <div class="dim" id="editorAttachHint">可选。仅本机预览，请手动填入已有计划内容。</div>
+ <img id="editorPhoto" hidden alt="所选本机图片预览">
+ <video id="editorVideo" playsinline muted controls preload="metadata" hidden></video>
+ <button type="button" class="link" hidden id="editorDetach">取消这次选择</button>
+</div><label>项目名称<input id="editName" maxlength="60" required autocomplete="off"></label>
+ <label>模式<select id="editMode"><option value="reps">按组计次</option><option value="time">按时长计时</option></select></label>
+ <div class="fields" id="repsFields"><label>组数<input type="number" id="editSets" min="1" max="40" step="1" inputmode="numeric"></label><label>每组次数<input type="number" id="editReps" min="1" max="200" step="1" inputmode="numeric"></label></div>
+ <label id="timeField" hidden>时长（秒）<input type="number" id="editDuration" min="1" max="7200" step="1" inputmode="numeric"></label>
+ <label>开始提示（可选）<input id="editSide" maxlength="160" autocomplete="off"></label>
+ <label>动作说明（可选）<textarea id="editDetail" maxlength="1200" rows="2" autocomplete="off"></textarea></label>
+ <fieldset><legend id="cueLegend">四拍口令</legend><div id="cueFields"></div></fieldset>
+ <p class="error" id="editError" role="alert"></p>
+ <button class="start" type="submit">保存项目</button>
+</form></dialog>
+<dialog id="review">
+ <h2>检查导入内容</h2>
+ <p class="dim" id="importHelp"></p><div id="reviewRows"></div>
+ <p class="dim" id="replaceAlert"></p>
+ <div class="tools"><button class="plain" id="reviewClose">取消</button><button class="start" id="importConfirm">确认导入</button></div>
+</dialog>
+<dialog id="data">
+ <div class="sectiontitle"><h2>本机数据管理</h2><button class="link" id="dataClose">关闭</button></div>
+ <p>计划、偏好、进度、素材和播放数量均只在此浏览器保存，不在设备之间同步，也未在本机加密。清除浏览器数据或使用隐私窗口可能导致数据丢失。</p>
+ <p>语音仅调用设备标为本地的中文语音。没有可用语音时仍可读屏幕提示。选取素材时仅添加本机副本，不会更改原文件。</p>
+ <p>换设备时，可导出计划再导入。记录单独导出，仅供查阅；两者均不含素材，请另行保管原件。</p>
+ <button class="plain" id="dataExport">导出计划</button>
+ <button class="danger link" id="eraseAll">清除全部本机数据</button>
+</dialog>
+<noscript>请开启 JavaScript 使用跟练功能。</noscript>
+<script src="core.js"></script><script src="player.js"></script><script src="clips.js"></script><script src="app.js"></script>
+</body></html>
