@@ -46,8 +46,8 @@
   const settings=Coach.prefs(load("settings"));
   let page="home",demo=false,plan=null,base=[],space=uid(),revision=uid(),persistent=false;
   let recovery=null,log={},listKey="",historyDirty=true,tickTimer,lock,releasing=false,requesting=false;
-  let mediaKey=null,mediaURL=null,mediaToken=0,mediaPlaying=false,mediaError=false;
-  let review=null,editing=-1,selectedFile=null,previewURL=null,changesBlocked=false;
+  let mediaKey=null,mediaURL=null,mediaToken=0,mediaPlaying=false,mediaError=false,mediaRef=null,remoteVideo=false;
+  let review=null,editing=-1,selectedFile=null,previewURL=null,changesBlocked=false,previewToken=0;
   const saved=load("plan");
   if(saved){
     try{
@@ -93,7 +93,7 @@
   function setPage(id){
     if(id!==page&&messageTimer)display("message",false);
     if(player.running&&id!=="home")player.pause();
-    if(id!=="home"){speech.cancel();$("demo").pause();mediaPlaying=false;document.body.classList.remove("focus");text("focus","专注模式");}
+    if(id!=="home"){speech.cancel();closeEmbed();$("demo").pause();mediaPlaying=false;document.body.classList.remove("focus");text("focus","专注模式");}
     page=id;
     for(const k of ["Home","Plan","History","Guide"]){
       const active=k.toLowerCase()===page;
@@ -246,7 +246,7 @@
     $("restart").disabled=!active&&!done&&!recovery;
     $("read").disabled=player.running||!speech.ready();
     $("repeat").disabled=!speech.ready()||!s;
-    $("add").disabled=$("remove").disabled=active||demo;
+    $("add").disabled=$("remove").disabled=$("addSource").disabled=$("editSource").disabled=active||demo;
     display("movie",!demo);display("demoMode",demo);
     const speechLine=!settings.voice?"文字提示":speech.ready()?"本机普通话":"本机无可用普通话语音，改用文字";
     text("foot",speechLine+" · "+(p.duration?"按实际秒数计时":Coach.speedName(settings)+"节奏")+(player.plan.items[player.pos+1]?" · 下一项："+player.plan.items[player.pos+1].name:""));
@@ -302,10 +302,72 @@
     photo.removeAttribute("src");photo.hidden=true;
     if(url)URL.revokeObjectURL(url);
   }
+  function closeEmbed(){
+    if(!$("embedBox").hidden){$("embedBox").replaceChildren();display("embedBox",false);}
+  }
+  function updateSource(ref){
+    mediaRef=ref||null;closeEmbed();remoteVideo=false;
+    display("sourcePanel",!!ref);text("sourceStatus","");
+    if(!ref)return;
+    text("segmentLabel",ref.loop?"循环 "+ref.start+"–"+ref.end+" 秒 · "+(Math.round((ref.end-ref.start)*100)/100)+" 秒":"未启用片段循环");
+    display("sourceNotes",!!ref.notes);text("sourceNotes",ref.notes);
+    const a=$("sourceLink");a.removeAttribute("href");display("sourceLink",!!ref.url);
+    if(ref.url)a.href=ref.url;
+    display("loadSource",ref.kind==="youtube"||ref.kind==="video");
+    text("loadSource",ref.kind==="youtube"?"播放 YouTube 片段":"播放直链视频");
+    if(ref.kind==="link"&&ref.url)text("sourceStatus","该页面链接不提供可验证的内嵌播放器。打开原视频；如有授权的本机文件，可添加后循环。");
+    $("movie").classList.add("hasclip");
+  }
+  function segment(v,jump=false){
+    const ref=mediaRef, range=Coach.bounds(ref,v.duration);
+    v.loop=!range;
+    if(!ref?.loop)return;
+    if(!range){
+      if(Number.isFinite(v.duration)&&v.duration>0){v.pause();v.loop=false;text("sourceStatus","片段超出视频时长；请编辑起止时间。");}
+      return;
+    }
+    if(range.end<ref.end)text("sourceStatus","片段终点已限制在视频实际时长 "+Math.round(range.end*100)/100+" 秒。");
+    if(jump||v.currentTime>=range.end||v.currentTime<range.start-0.15)v.currentTime=range.start;
+  }
+  const demoVideo=$("demo");
+  demoVideo.onloadedmetadata=()=>segment(demoVideo,true);
+  demoVideo.ontimeupdate=()=>{if(!demoVideo.paused)segment(demoVideo);};
+  demoVideo.onplay=()=>segment(demoVideo);
+  demoVideo.onended=()=>{const range=Coach.bounds(mediaRef,demoVideo.duration);if(range){demoVideo.currentTime=range.start;demoVideo.play().catch(()=>{});}};
+  function videoFrames(){
+    if(!demoVideo.paused&&!demoVideo.hidden)segment(demoVideo);
+    demoVideo.requestVideoFrameCallback(videoFrames);
+  }
+  if(demoVideo.requestVideoFrameCallback)demoVideo.requestVideoFrameCallback(videoFrames);
+  $("loadSource").onclick=()=>{
+    const ref=mediaRef;if(!ref?.url)return;
+    closeEmbed();demoVideo.pause();
+    if(ref.kind==="youtube"){
+      const frame=el("iframe");frame.title="YouTube 动作示范";
+      frame.setAttribute("sandbox","allow-scripts allow-presentation");
+      frame.allow="autoplay; encrypted-media; fullscreen; picture-in-picture";
+      frame.referrerPolicy="strict-origin-when-cross-origin";
+      frame.src="youtube.html?"+new URLSearchParams({id:ref.id,start:ref.loop?ref.start:0,end:ref.loop?ref.end:""});
+      $("embedBox").append(frame);display("embedBox",true);
+      text("sourceStatus","外部播放器由 YouTube 提供。若限制嵌入，请打开原视频；跟练暂停或离开页面将关闭播放器。");
+    }else if(ref.kind==="video"){
+      resetPreview($("photo"),demoVideo,mediaURL);mediaURL=null;remoteVideo=true;mediaError=false;
+      demoVideo.hidden=false;demoVideo.src=ref.url;display("empty",false);
+      text("sourceStatus","正在访问外部视频来源；如果无法播放，请添加有权使用的本机视频。");
+      demoVideo.onerror=()=>{if(remoteVideo){mediaError=true;text("sourceStatus","此直链不能播放。可打开原链接，或导入本机视频。");}};
+      demoVideo.play().catch(()=>{});
+    }
+  };
+  $("addSource").onclick=$("editSource").onclick=()=>{
+    if(!mayChange()||!player.item)return;
+    editItem(player.pos);$("referenceFields").open=true;
+    $("editSourceURL").focus();
+  };
   function syncVideo(){
     const v=$("demo");
     const play=page==="home"&&player.running&&["set","cue","rep","timed"].includes(player.step?.kind)&&settings.sync&&!v.hidden&&!mediaError;
     if(!play){
+      if(page!=="home"||(!player.running&&player.active)||player.step?.kind==="rest")closeEmbed();
       if(mediaPlaying||(!player.running&&player.active)||page!=="home"||player.step?.kind==="rest")v.pause();
       mediaPlaying=false;return;
     }
@@ -318,8 +380,9 @@
     if(key===mediaKey&&!force)return;
     mediaKey=key;const token=++mediaToken;mediaPlaying=false;mediaError=false;
     const img=$("photo"),v=$("demo");
-    resetPreview(img,v,mediaURL);mediaURL=null;
+    resetPreview(img,v,mediaURL);mediaURL=null;v.loop=true;
     $("movie").classList.remove("hasclip");display("empty",true);
+    updateSource(key?player.item?.reference:null);
     display("remove",false);text("addText","选素材");
     if(!key)return;
     const blob=await Clips.get(key);
@@ -397,9 +460,9 @@
   }
   $("editMode").onchange=editMode;
   function resetEditorFile(){
-    selectedFile=null;resetPreview($("editorPhoto"),$("editorVideo"),previewURL);previewURL=null;
+    ++previewToken;selectedFile=null;resetPreview($("editorPhoto"),$("editorVideo"),previewURL);previewURL=null;
     $("editorFile").value="";display("editorDetach",false);
-    text("editorAttachHint",editing>=0?"不选择新素材会保留已有副本。":"可选。仅本机预览，请手动填写计划内容。");
+    display("markTimes",false);text("editorAttachHint",editing>=0?"不选择新素材会保留已有副本。":"可选。仅本机预览，请手动填写计划内容。");
   }
   function editItem(i=-1){
     if(!mayChange())return;
@@ -407,9 +470,19 @@
     text("editTitle",p?"编辑项目":"添加项目");text("editError","");
     $("editName").value=p?.name??"";$("editMode").value=p?.duration?"time":"reps";
     $("editSide").value=p?.side??"";$("editDetail").value=p?.detail??"";
+    const ref=p?.reference;$("referenceFields").open=!!ref;$("editSourceURL").value=ref?.url??"";$("editLoop").checked=ref?.loop??false;$("editStart").value=ref?.start??0;$("editEnd").value=ref?.end??5;$("editSourceNotes").value=ref?.notes??"";
     $("editSets").value=p?.sets??"";$("editReps").value=p?.reps??"";$("editDuration").value=p?.duration??"";
     for(let n=0;n<4;n++)$("line"+n).value=p?.cues[n]??"";
     editMode();$("edit").showModal();$("edit").scrollTop=0;
+    if(p){const token=previewToken;
+      Clips.get(space+":"+p.id).then(blob=>{
+        if(!blob||token!==previewToken||!$("edit").open||selectedFile)return;
+        let kind;try{kind=Clips.type(blob);}catch{return;}
+        previewURL=URL.createObjectURL(blob);
+        const preview=kind==="video"?$("editorVideo"):$("editorPhoto");
+        preview.src=previewURL;preview.hidden=false;display("markTimes",kind==="video");
+      });
+    }
   }
   $("newItem").onclick=$("openCreate").onclick=()=>editItem();
   $("editClose").onclick=()=>$("edit").close();
@@ -423,10 +496,16 @@
       const kind=Clips.type(file);selectedFile=file;previewURL=URL.createObjectURL(file);
       const v=kind==="photo"?$("editorPhoto"):$("editorVideo");
       v.onerror=()=>{if(selectedFile===file&&v.hasAttribute("src")){text("editError","无法预览，请换用 JPG、PNG 或 MP4。");resetEditorFile();}};
-      v.src=previewURL;v.hidden=false;display("editorDetach",true);
+      v.src=previewURL;v.hidden=false;display("editorDetach",true);display("markTimes",kind==="video");if(kind==="video")$("referenceFields").open=true;
       text("editorAttachHint","仅保存本机副本，不会上传或分析素材。");
     }catch(e){text("editError",e.message);}
   };
+  for(const which of ["Start","End"]){
+    $("mark"+which).onclick=()=>{
+      const v=$("editorVideo");if(v.hidden||!Number.isFinite(v.duration))return;
+      $("edit"+which).value=String(Math.round(v.currentTime*100)/100);$("editLoop").checked=true;
+    };
+  }
   $("editor").onsubmit=async e=>{
     e.preventDefault();
     if(!mayChange())return;
@@ -437,6 +516,10 @@
     if(timed)record.duration=Number($("editDuration").value);
     else{record.sets=Number($("editSets").value);record.reps=Number($("editReps").value);}
     try{
+      const pasted=$("editSourceURL").value.trim();
+      const url=pasted.match(/https?:\/\/[^\s<>"'，。！？；、]+/i)?.[0]||pasted;
+      record.reference=Coach.reference({url,notes:$("editSourceNotes").value.trim(),loop:$("editLoop").checked,
+        start:$("editStart").value===""?0:Number($("editStart").value),end:$("editEnd").value===""?5:Number($("editEnd").value)});
       const items=plan?.items.slice()??[];
       if(old)items[editing]=record;else items.push(record);
       const next=Coach.plan({format:Coach.FORMAT,title:plan?.title||"我的跟练计划",notice:plan?.notice||"",items});
@@ -445,7 +528,7 @@
       if(!old)base.push(record.id);
       $("edit").close();
       writePlan(next,old?editing:items.length-1);
-      setPage("home");if(persistent)notice("项目已保存在当前浏览器。");
+      setPage("home");await showMedia(space+":"+record.id,true);if(persistent)notice("项目已保存在当前浏览器。");
       if(media)await attach(space+":"+record.id,media);
     }catch(err){text("editError",err.message);}
   };
@@ -465,6 +548,7 @@
     review.items.forEach(item=>{
       const details=el("details",null,"reviewItem");
       details.append(el("summary",item.name+" · "+Coach.quantity(item)),el("p",item.side),el("p",item.detail));
+      if(item.reference){details.append(el("p","视频资料："+(item.reference.url||"本机片段")+" · "+item.reference.notes));}
       item.cues.forEach((c,i)=>details.append(el("p",String(i+1)+". "+c)));rows.append(details);
     });
     text("replaceAlert",plan?"确认后将替换当前计划，清除其本机素材副本和进度。要保留原计划请先取消并导出。":"内容将保存在这个浏览器，不会上传或同步。");
@@ -536,7 +620,7 @@
   }
   function suspend(){
     if(player.running)player.pause();
-    speech.cancel();$("demo").pause();$("editorVideo").pause();
+    speech.cancel();closeEmbed();$("demo").pause();$("editorVideo").pause();
     mediaPlaying=false;
   }
   $("settings").onclick=()=>{

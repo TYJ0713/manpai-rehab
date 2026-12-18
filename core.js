@@ -23,6 +23,34 @@ const Coach = (() => {
   function int(v,max,label) {
     valid(Number.isInteger(v) && v>0 && v<=max,label+"应为 1 到 "+max+" 的整数。"); return v;
   }
+  // Optional source and time range; old v1 plans remain compatible.
+  function reference(obj) {
+    if (obj==null) return null;
+    valid(typeof obj==="object" && !Array.isArray(obj),"视频资料格式错误。");
+    const raw=field(obj.url??"",2048,true).trim(), notes=field(obj.notes??"",1200,true);
+    let url="", kind="link", id="";
+    if(raw){
+      let u; try{u=new URL(raw.replace(/^http:\/\//i,"https://"));}catch{throw new Error("请粘贴有效的 HTTPS 视频链接。");}
+      valid(u.protocol==="https:"&&!u.username&&!u.password,"只支持 HTTPS 视频链接，不接受账号或密码。");
+      const host=u.hostname.toLowerCase(), path=u.pathname.split("/").filter(Boolean);
+      if(host==="youtu.be") id=path[0]||"";
+      else if(["youtube.com","www.youtube.com","m.youtube.com"].includes(host)){
+        id=u.pathname==="/watch"?u.searchParams.get("v")||"":["shorts","embed","live"].includes(path[0])?path[1]||"":"";
+      }
+      if(/^[a-zA-Z0-9_-]{11}$/.test(id)){kind="youtube";url="https://www.youtube.com/watch?v="+id;}
+      else {id="";url=u.href;kind=/\.(mp4|webm|mov|m4v|ogv)$/i.test(u.pathname)?"video":"link";}
+    }
+    const enabled=obj.loop===true, start=Number(obj.start??0), end=Number(obj.end??5);
+    valid(Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&end<=86400&&end-start>=0.25,
+      "片段结束时间须比起点至少晚 0.25 秒，且不超过 24 小时。");
+    if(!url&&!notes&&!enabled)return null;
+    return {url,kind,id,notes,loop:enabled,start,end};
+  }
+  function bounds(ref,duration){
+    if(!ref?.loop||!Number.isFinite(duration)||duration<=0)return null;
+    const start=ref.start,end=Math.min(ref.end,duration);
+    return start<end&&end-start>=0.25?{start,end}:null;
+  }
   function item(obj) {
     valid(obj && typeof obj==="object" && /^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/.test(obj.id) && typeof obj.id==="string","项目编号不正确。");
     const row={id:obj.id,name:field(obj.name,60),side:field(obj.side??"",160,true),detail:field(obj.detail??"",1200,true)};
@@ -35,6 +63,7 @@ const Coach = (() => {
       row.reps=int(obj.reps,200,"次数"); row.sets=int(obj.sets,40,"组数");
       valid(row.sets*row.reps<=2000,"该项计次过多，请分开保存。");
     }
+    const ref=reference(obj.reference);if(ref)row.reference=ref;
     return row;
   }
   function plan(obj) {
@@ -105,5 +134,5 @@ const Coach = (() => {
     return {start:c.start,pos:c.pos,index:c.index,left:c.left,total:c.total,id:c.id,kind:c.kind,gapSet:c.gapSet===true};
   }
   function speedName(s) {return ({1:"标准",1.5:"舒缓",2:"慢练"})[s.pace]||"0.75× 节奏";}
-  return Object.freeze({FORMAT,MAX_SIZE,prefs,plan,item,time,quantity,move,steps,makeStep,reminder,checkpoint,speedName});
+  return Object.freeze({FORMAT,MAX_SIZE,prefs,plan,item,reference,bounds,time,quantity,move,steps,makeStep,reminder,checkpoint,speedName});
 })();
